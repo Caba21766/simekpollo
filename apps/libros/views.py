@@ -3,12 +3,22 @@ from decimal import Decimal
 from django.db.models import Q, Sum, Value, DecimalField
 from django.db.models.functions import Coalesce
 from django.shortcuts import render
+from django.contrib.auth import get_user_model
 from apps.CarritoApp.models import Factura, CuentaCorriente, MetodoPago
+
+User = get_user_model()
 
 def listar_ctacorriente(request):
     dni_cliente = (request.GET.get('dni_cliente') or '').strip()
-    apellido_cliente = (request.GET.get('apellido_cliente') or '').strip()
+    apellido_cliente = (request.GET.get('apellido_cliente') or '').strip()  # <- si después lo eliminás, ok
     fecha = (request.GET.get('fecha') or '').strip()
+
+    # ✅ NUEVO: para mostrar el texto del cliente seleccionado en el input
+    cliente_label = ""
+    if dni_cliente:
+        cli = User.objects.filter(dni_usuario=dni_cliente).first()
+        if cli:
+            cliente_label = f"{cli.first_name} {cli.last_name}"
 
     base_qs = Factura.objects.filter(
         Q(metodo_pago__tarjeta_nombre__iexact="Cuenta Corriente") |
@@ -18,11 +28,14 @@ def listar_ctacorriente(request):
     if request.user.is_staff:
         facturas = base_qs
 
-        # ✅ filtro DNI (parcial)
+        # ✅ filtro DNI (parcial o exacto)
         if dni_cliente:
-            facturas = facturas.filter(dni_cliente__icontains=dni_cliente)
+            # si tu autocomplete manda el dni exacto, podés usar exact:
+            facturas = facturas.filter(dni_cliente__iexact=dni_cliente)
+            # si querés mantener parcial, dejalo icontains:
+            # facturas = facturas.filter(dni_cliente__icontains=dni_cliente)
 
-        # ✅ filtro APELLIDO (parcial, ignorando mayúsc/minúsc)
+        # (opcional) si vas a sacar el buscador por apellido, podés eliminar esto
         if apellido_cliente:
             facturas = facturas.filter(
                 Q(apellido_cliente__isnull=False, apellido_cliente__istartswith=apellido_cliente) |
@@ -81,7 +94,12 @@ def listar_ctacorriente(request):
         'pagos_por_factura': pagos_por_factura,
         'deuda_por_factura': deuda_por_factura,
         'metodos_pago': metodos_pago,
+
+        # ✅ NUEVO (para el input)
+        'cliente_label': cliente_label,
     })
+
+
 
 
 
